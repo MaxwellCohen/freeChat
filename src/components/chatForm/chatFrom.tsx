@@ -6,23 +6,27 @@ import { Button } from "@/components/ui/button";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, UIMessage } from "ai";
 import { Streamdown } from "streamdown";
-import { Square } from "lucide-react";
+import { Check, Copy, Download, Square } from "lucide-react";
 
 import { Model } from "@openrouter/sdk/models/model";
 import { useNonRefreshingQuery } from "@/hooks/useNonRefreshingQuery";
-import { upsertChatMessages, updateChat } from "@/lib/messages-store";
+import { chatToMarkdown } from "@/lib/chat-export";
+import {
+  flushMessagesPersistence,
+  updateChat,
+  upsertChatMessages,
+} from "@/lib/messages-store";
 
-function buildInitialMessages(systemMessage: string, stored: UIMessage[]) {
+function conversationMessages(stored: UIMessage[]) {
   const withoutSystem = stored.filter((message) => message.role !== "system");
-  if (!systemMessage) {
-    return withoutSystem.length > 0 ? withoutSystem : undefined;
-  }
-  const systemUiMessage = {
-    id: "system",
-    role: "system" as const,
-    parts: [{ type: "text" as const, text: systemMessage }],
-  } as UIMessage;
-  return [systemUiMessage, ...withoutSystem];
+  return withoutSystem.length > 0 ? withoutSystem : undefined;
+}
+
+function messagePlainText(message: UIMessage) {
+  return message.parts
+    .map((part) => (part.type === "text" && part.text ? part.text : ""))
+    .filter(Boolean)
+    .join("\n");
 }
 
 export function ChatForm({
@@ -41,6 +45,7 @@ export function ChatForm({
   initialTitle?: string;
 }) {
   const [messageText, setMessageText] = useState("");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [firstMessage, setFirstMessage] = useState(() => {
     const firstUser = initialMessages.find((message) => message.role === "user");
     const textPart = firstUser?.parts?.find((part) => part.type === "text");
@@ -87,19 +92,27 @@ export function ChatForm({
   const chat = useChat({
     id: chatId,
     transport,
-    messages: buildInitialMessages(systemMessage, initialMessages),
+    messages: conversationMessages(initialMessages),
   });
-  const { messages, sendMessage, status, error, regenerate, stop } = chat;
+  const { messages, sendMessage, status, error, regenerate, stop, setMessages } =
+    chat;
   const canCompose = status === "ready" || status === "error";
   const canSend = canCompose && messageText.trim().length > 0;
   const isBusy = status === "submitted" || status === "streaming";
 
   useEffect(() => {
+    // Keep memory store current; disk writes are debounced in the store.
     upsertChatMessages(chatId, messages, {
       modelId: model.id,
       systemMessageName,
     });
   }, [chatId, messages, model.id, systemMessageName]);
+
+  useEffect(() => {
+    if (status === "ready" || status === "error") {
+      flushMessagesPersistence();
+    }
+  }, [status]);
 
   useEffect(() => {
     if (title && title !== "New Chat") {
@@ -126,45 +139,107 @@ export function ChatForm({
     setMessageText("");
   }
 
+  async function copyMessage(message: UIMessage) {
+    const text = messagePlainText(message);
+    if (!text || !navigator.clipboard) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(message.id);
+      window.setTimeout(() => {
+        setCopiedId((current) => (current === message.id ? null : current));
+      }, 1500);
+    } catch {
+      // Clipboard can be denied; ignore.
+    }
+  }
+
+  function editLastUserMessage() {
+    if (!canCompose) {
+      return;
+    }
+    let lastUserIndex = -1;
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i]?.role === "user") {
+        lastUserIndex = i;
+        break;
+      }
+    }
+    if (lastUserIndex < 0) {
+      return;
+    }
+    const lastUser = messages[lastUserIndex]!;
+    setMessageText(messagePlainText(lastUser));
+    setMessages(messages.slice(0, lastUserIndex));
+  }
+
+  function exportChat() {
+    const markdown = chatToMarkdown(
+      {
+        id: chatId,
+        title: displayTitle,
+        messages,
+        modelId: model.id,
+        systemMessageName,
+        updatedAt: Date.now(),
+      },
+      systemMessage,
+    );
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${displayTitle.replace(/[^\w\-]+/g, "-").toLowerCase() || "chat"}.md`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <>
       <div className={clsx("flex flex-col overflow-y-auto")}>
-        <h2 className={clsx("px-4 py-2 font-semibold text-lg")}>
-          {displayTitle}
-          {titleLoading ? (
-            <span className="ml-2 text-sm font-normal text-muted-foreground">
-              Naming chat…
-            </span>
+        <div className="flex items-center gap-2 px-4 py-2">
+          <h2 className={clsx("font-semibold text-lg flex-1")}>
+            {displayTitle}
+            {titleLoading ? (
+              <span className="ml-2 text-sm font-normal text-muted-foreground">
+                Naming chat…
+              </span>
+            ) : null}
+          </h2>
+          {messages.some((message) => message.role === "user") ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={exportChat}
+              aria-label="Export chat as markdown"
+            >
+              <Download className="size-4" />
+              Export
+            </Button>
           ) : null}
-        </h2>
+        </div>
+        {systemMessage ? (
+          <details className="px-4 my-2">
+            <summary>
+              System Message
+              {systemMessageName ? ` (${systemMessageName})` : ""}
+            </summary>
+            <div className="border w-fit rounded-md p-2 mt-2">
+              <Streamdown>{systemMessage}</Streamdown>
+            </div>
+          </details>
+        ) : null}
         {messages.map((message) => {
           if (message.role === "system") {
-            return (
-              <details key={message.id} className="px-4 my-2">
-                <summary>System Message</summary>
-                {message.parts.map((part, index) => {
-                  if (part.type === "text" && part.text) {
-                    return (
-                      <div
-                        key={`${message.id}-${index}`}
-                        className={clsx("border w-fit rounded-md p-2")}
-                      >
-                        <Streamdown isAnimating={status === "streaming"}>
-                          {part.text}
-                        </Streamdown>
-                      </div>
-                    );
-                  }
-                  return null;
-                })}
-              </details>
-            );
+            return null;
           }
 
           return (
             <div
               key={message.id}
-              className={clsx("px-4 my-2", {
+              className={clsx("group px-4 my-2", {
                 "text-right self-end": message.role === "user",
                 "text-left": message.role === "assistant",
               })}
@@ -175,7 +250,7 @@ export function ChatForm({
                     <div
                       key={`${message.id}-${index}`}
                       className={clsx(
-                        "border w-fit rounded-md p-2",
+                        "relative border w-fit rounded-md p-2",
                         message.role === "user"
                           ? "border-muted-foreground ml-auto"
                           : "border-accent-foreground",
@@ -184,6 +259,20 @@ export function ChatForm({
                       <Streamdown isAnimating={status === "streaming"}>
                         {part.text}
                       </Streamdown>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="absolute -top-2 -right-2 size-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                        onClick={() => copyMessage(message)}
+                        aria-label="Copy message"
+                      >
+                        {copiedId === message.id ? (
+                          <Check className="size-3" />
+                        ) : (
+                          <Copy className="size-3" />
+                        )}
+                      </Button>
                     </div>
                   );
                 }
@@ -262,7 +351,9 @@ export function ChatForm({
           value={messageText}
           onChange={(e) => setMessageText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            const isComposing =
+              e.nativeEvent.isComposing || e.keyCode === 229;
+            if (e.key === "Enter" && !e.shiftKey && !isComposing) {
               e.preventDefault();
               submitMessage();
             }
@@ -273,6 +364,15 @@ export function ChatForm({
           aria-label="Chat message"
         />
         <div className="flex justify-end gap-2">
+          {messages.some((message) => message.role === "user") && canCompose ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={editLastUserMessage}
+            >
+              Edit last
+            </Button>
+          ) : null}
           {isBusy ? (
             <Button
               type="button"
