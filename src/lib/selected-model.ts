@@ -4,14 +4,22 @@ export function loadSelectedModelId(): string | null {
   if (!globalThis?.localStorage) {
     return null;
   }
-  return localStorage.getItem(STORAGE_KEY);
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export function saveSelectedModelId(modelId: string) {
   if (!globalThis?.localStorage) {
     return;
   }
-  localStorage.setItem(STORAGE_KEY, modelId);
+  try {
+    localStorage.setItem(STORAGE_KEY, modelId);
+  } catch {
+    // Ignore quota / blocked storage errors.
+  }
 }
 
 export function resolveSelectedModelId(
