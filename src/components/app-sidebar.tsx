@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useState } from "react";
 import {
   Sidebar,
   SidebarContent,
@@ -11,12 +12,14 @@ import {
 } from "@/lib/system-message-store";
 import {
   deleteChat,
+  hydrateMessagesStore,
   messagesStore,
   selectChat,
   startNewChat,
 } from "@/lib/messages-store";
 import { useStore } from "@tanstack/react-store";
 import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 import clsx from "clsx";
 import { MessageSquarePlus, Trash2 } from "lucide-react";
 import { useConfirm } from "./ui/confirm";
@@ -25,10 +28,25 @@ export function AppSidebar() {
   const systemMessageStoreState = useStore(systemMessageStore);
   const chatsState = useStore(messagesStore);
   const confirm = useConfirm();
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    hydrateMessagesStore();
+  }, []);
+
+  const filteredChats = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) {
+      return chatsState.chats;
+    }
+    return chatsState.chats.filter((chat) =>
+      chat.title.toLowerCase().includes(needle),
+    );
+  }, [chatsState.chats, query]);
 
   return (
     <Sidebar>
-      <SidebarHeader className="p-2">
+      <SidebarHeader className="p-2 gap-2">
         <Button
           variant="outline"
           className="w-full justify-start gap-2"
@@ -42,16 +60,28 @@ export function AppSidebar() {
           <MessageSquarePlus className="size-4" />
           New Chat
         </Button>
+        {chatsState.hydrated && chatsState.chats.length > 0 ? (
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search chats…"
+            aria-label="Search chats"
+          />
+        ) : null}
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupLabel>Chats</SidebarGroupLabel>
-          {chatsState.chats.length === 0 ? (
+          {!chatsState.hydrated ? (
+            <p className="px-2 text-sm text-muted-foreground">Loading chats…</p>
+          ) : filteredChats.length === 0 ? (
             <p className="px-2 text-sm text-muted-foreground">
-              No saved chats yet.
+              {query.trim()
+                ? "No chats match your search."
+                : "No saved chats yet."}
             </p>
           ) : (
-            chatsState.chats.map((chat) => (
+            filteredChats.map((chat) => (
               <div
                 key={chat.id}
                 className="flex w-full items-center overflow-hidden mt-1"
