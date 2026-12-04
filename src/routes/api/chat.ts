@@ -1,8 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import { convertToModelMessages, streamText, type UIMessage } from "ai";
+import { convertToModelMessages, streamText } from "ai";
 import * as Sentry from "@sentry/tanstackstart-react";
 import { loadModels } from "../../lib/loadModels";
+import {
+  findAllowedModel,
+  parseChatRequest,
+} from "../../lib/api-validation";
 
 const DEFAULT_SYSTEM_MESSAGE =
   "You are a helpful assistant. Text can be formatted in markdown.";
@@ -22,24 +26,17 @@ export const Route = createFileRoute("/api/chat")({
             } | undefined;
             const start = Date.now();
             const req = await request.json();
-            const { messages, model, systemMessage } = req as {
-              messages: UIMessage[];
-              model: string;
-              systemMessage?: string;
-            };
-
-            if (!model || !Array.isArray(messages)) {
-              return new Response(
-                JSON.stringify({ error: "Invalid request" }),
-                {
-                  status: 400,
-                  headers: { "Content-Type": "application/json" },
-                },
-              );
+            const parsed = parseChatRequest(req);
+            if (!parsed.ok) {
+              return new Response(JSON.stringify({ error: parsed.error }), {
+                status: parsed.status,
+                headers: { "Content-Type": "application/json" },
+              });
             }
+            const { messages, model, systemMessage } = parsed.value;
 
             const models = await loadModels();
-            const modelData = models?.find((m) => m.id === model);
+            const modelData = findAllowedModel(models, model);
             if (!modelData) {
               return new Response(
                 JSON.stringify({ error: "Unknown or unavailable model" }),
@@ -55,7 +52,8 @@ export const Route = createFileRoute("/api/chat")({
             const conversationMessages = messages.filter(
               (message) => message.role !== "system",
             );
-            const updatedMessages = convertToModelMessages(conversationMessages);
+            const updatedMessages =
+              convertToModelMessages(conversationMessages);
             const resolvedSystem =
               typeof systemMessage === "string" && systemMessage.trim()
                 ? systemMessage.trim()

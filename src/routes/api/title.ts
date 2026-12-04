@@ -2,6 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { generateText } from "ai";
 import * as Sentry from "@sentry/tanstackstart-react";
+import { loadModels } from "../../lib/loadModels";
+import {
+  findAllowedModel,
+  parseTitleRequest,
+} from "../../lib/api-validation";
 
 const openRouter = createOpenRouter({
   apiKey: process.env.OPEN_ROUTER_API_KEY,
@@ -14,13 +19,20 @@ export const Route = createFileRoute("/api/title")({
         return Sentry.startSpan({ name: "POST /api/title" }, async () => {
           try {
             const req = await request.json();
-            const { message, model } = req as {
-              message: string;
-              model: string;
-            };
-            if (!message || !model) {
+            const parsed = parseTitleRequest(req);
+            if (!parsed.ok) {
+              return new Response(JSON.stringify({ error: parsed.error }), {
+                status: parsed.status,
+                headers: { "Content-Type": "application/json" },
+              });
+            }
+            const { message, model } = parsed.value;
+
+            const models = await loadModels();
+            const modelData = findAllowedModel(models, model);
+            if (!modelData) {
               return new Response(
-                JSON.stringify({ error: "Invalid request" }),
+                JSON.stringify({ error: "Unknown or unavailable model" }),
                 {
                   status: 400,
                   headers: { "Content-Type": "application/json" },
