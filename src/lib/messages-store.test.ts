@@ -186,4 +186,42 @@ describe("messages store localStorage safety", () => {
       value: original,
     });
   });
+
+  it("debounces persistence until flush or timer fires", () => {
+    vi.useFakeTimers();
+    const setItem = vi.fn();
+    const storage = {
+      getItem: () => null,
+      setItem,
+      removeItem: vi.fn(),
+    };
+    const original = globalThis.localStorage;
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: storage,
+    });
+
+    messagesStore.setState({
+      chats: [],
+      currentChatId: null,
+      hydrated: true,
+    });
+    setItem.mockClear();
+
+    messagesStore.setState({
+      chats: [createEmptyChat({ id: "debounced" })],
+      currentChatId: "debounced",
+      hydrated: true,
+    });
+    expect(setItem).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(500);
+    expect(setItem).toHaveBeenCalledTimes(1);
+
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: original,
+    });
+    vi.useRealTimers();
+  });
 });

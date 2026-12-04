@@ -11,6 +11,7 @@ import { Check, Copy, Download, Square } from "lucide-react";
 import { Model } from "@openrouter/sdk/models/model";
 import { useNonRefreshingQuery } from "@/hooks/useNonRefreshingQuery";
 import { chatToMarkdown } from "@/lib/chat-export";
+import { shouldSubmitOnEnter } from "@/lib/composer-keys";
 import {
   flushMessagesPersistence,
   updateChat,
@@ -351,9 +352,7 @@ export function ChatForm({
           value={messageText}
           onChange={(e) => setMessageText(e.target.value)}
           onKeyDown={(e) => {
-            const isComposing =
-              e.nativeEvent.isComposing || e.keyCode === 229;
-            if (e.key === "Enter" && !e.shiftKey && !isComposing) {
+            if (shouldSubmitOnEnter(e)) {
               e.preventDefault();
               submitMessage();
             }
