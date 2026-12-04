@@ -90,7 +90,8 @@ export function ChatForm({
     messages: buildInitialMessages(systemMessage, initialMessages),
   });
   const { messages, sendMessage, status, error, regenerate, stop } = chat;
-  const canSend = status === "ready" && messageText.trim().length > 0;
+  const canCompose = status === "ready" || status === "error";
+  const canSend = canCompose && messageText.trim().length > 0;
   const isBusy = status === "submitted" || status === "streaming";
 
   useEffect(() => {
@@ -112,7 +113,7 @@ export function ChatForm({
 
   function submitMessage() {
     const cleanMessageText = messageText.trim();
-    if (!cleanMessageText || status !== "ready") {
+    if (!cleanMessageText || !canCompose) {
       return;
     }
     const userMessageCount = messages.filter(
@@ -266,7 +267,7 @@ export function ChatForm({
               submitMessage();
             }
           }}
-          disabled={status !== "ready" && status !== "error"}
+          disabled={!canCompose}
           placeholder="Say something… (Enter to send, Shift+Enter for newline)"
           className={clsx("flex-1 min-h-20")}
           aria-label="Chat message"
