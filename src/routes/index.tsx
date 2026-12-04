@@ -25,6 +25,7 @@ import {
   ensureCurrentChat,
   messagesStore,
   getCurrentChat,
+  hydrateMessagesStore,
 } from "@/lib/messages-store";
 import {
   loadSelectedModelId,
@@ -54,6 +55,10 @@ function App() {
   });
 
   useEffect(() => {
+    hydrateMessagesStore();
+  }, []);
+
+  useEffect(() => {
     setSelectedModelId(loadSelectedModelId());
   }, []);
 
@@ -68,11 +73,14 @@ function App() {
   }, [data, selectedModelId]);
 
   useEffect(() => {
+    if (!chatsState.hydrated) {
+      return;
+    }
     ensureCurrentChat(
       selectedModelId ?? "",
       store.currentSystemMessage,
     );
-  }, [selectedModelId, store.currentSystemMessage]);
+  }, [chatsState.hydrated, selectedModelId, store.currentSystemMessage]);
 
   if (isLoading) {
     return (
@@ -120,10 +128,7 @@ function App() {
   const model =
     data.find((entry) => entry.id === selectedModelId) ?? data[0];
   const modelID = model.id;
-  const currentChat = getCurrentChat(chatsState) ?? ensureCurrentChat(
-    modelID,
-    store.currentSystemMessage,
-  );
+  const currentChat = getCurrentChat(chatsState);
 
   // OpenRouter list endpoint returns snake_case fields at runtime
   const runtimeModel = model as typeof model & {
@@ -223,15 +228,23 @@ function App() {
         ) : null}
       </div>
 
-      <ChatForm
-        key={currentChat.id}
-        chatId={currentChat.id}
-        model={model}
-        systemMessage={systemMessage}
-        systemMessageName={store.currentSystemMessage}
-        initialMessages={currentChat.messages}
-        initialTitle={currentChat.title}
-      />
+      {!chatsState.hydrated || !currentChat ? (
+        <div className="flex flex-col gap-4 p-6">
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="h-full min-h-40 w-full" />
+          <p className="text-sm text-muted-foreground">Preparing chat…</p>
+        </div>
+      ) : (
+        <ChatForm
+          key={currentChat.id}
+          chatId={currentChat.id}
+          model={model}
+          systemMessage={systemMessage}
+          systemMessageName={store.currentSystemMessage}
+          initialMessages={currentChat.messages}
+          initialTitle={currentChat.title}
+        />
+      )}
     </div>
   );
 }
