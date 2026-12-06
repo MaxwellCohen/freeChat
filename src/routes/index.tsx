@@ -48,7 +48,13 @@ function App() {
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
   const systemMessage = useStore(currentSystemMessage);
   const store = useStore(systemMessageStore);
-  const chatsState = useStore(messagesStore);
+  // Narrow selectors so streamed message updates don't re-render the page.
+  const hydrated = useStore(messagesStore, (s) => s.hydrated);
+  const currentChatId = useStore(messagesStore, (s) => s.currentChatId);
+  const currentChatTitle = useStore(
+    messagesStore,
+    (s) => getCurrentChat(s)?.title,
+  );
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["models"],
     queryFn: loadModels,
@@ -73,14 +79,14 @@ function App() {
   }, [data, selectedModelId]);
 
   useEffect(() => {
-    if (!chatsState.hydrated) {
+    if (!hydrated || !selectedModelId) {
       return;
     }
     ensureCurrentChat(
       selectedModelId ?? "",
       store.currentSystemMessage,
     );
-  }, [chatsState.hydrated, selectedModelId, store.currentSystemMessage]);
+  }, [hydrated, selectedModelId, store.currentSystemMessage]);
 
   if (isLoading) {
     return (
@@ -128,7 +134,8 @@ function App() {
   const model =
     data.find((entry) => entry.id === selectedModelId) ?? data[0];
   const modelID = model.id;
-  const currentChat = getCurrentChat(chatsState);
+  // Messages are only read on mount (ChatForm is keyed by chat id).
+  const currentChat = currentChatId ? getCurrentChat(messagesStore.state) : null;
 
   // OpenRouter list endpoint returns snake_case fields at runtime
   const runtimeModel = model as typeof model & {
@@ -228,7 +235,7 @@ function App() {
         ) : null}
       </div>
 
-      {!chatsState.hydrated || !currentChat ? (
+      {!hydrated || !currentChat ? (
         <div className="flex flex-col gap-4 p-6">
           <Skeleton className="h-8 w-56" />
           <Skeleton className="h-full min-h-40 w-full" />
@@ -242,7 +249,7 @@ function App() {
           systemMessage={systemMessage}
           systemMessageName={store.currentSystemMessage}
           initialMessages={currentChat.messages}
-          initialTitle={currentChat.title}
+          initialTitle={currentChatTitle ?? "New Chat"}
         />
       )}
     </div>

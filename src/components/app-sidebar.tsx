@@ -14,10 +14,12 @@ import {
   deleteChat,
   hydrateMessagesStore,
   messagesStore,
+  selectChatSummaries,
   selectChat,
   startNewChat,
 } from "@/lib/messages-store";
 import { useStore } from "@tanstack/react-store";
+import { loadSelectedModelId } from "@/lib/selected-model";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import clsx from "clsx";
@@ -26,7 +28,9 @@ import { useConfirm } from "./ui/confirm";
 
 export function AppSidebar() {
   const systemMessageStoreState = useStore(systemMessageStore);
-  const chatsState = useStore(messagesStore);
+  const chats = useStore(messagesStore, selectChatSummaries);
+  const hydrated = useStore(messagesStore, (s) => s.hydrated);
+  const currentChatId = useStore(messagesStore, (s) => s.currentChatId);
   const confirm = useConfirm();
   const [query, setQuery] = useState("");
 
@@ -37,12 +41,12 @@ export function AppSidebar() {
   const filteredChats = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) {
-      return chatsState.chats;
+      return chats;
     }
-    return chatsState.chats.filter((chat) =>
+    return chats.filter((chat) =>
       chat.title.toLowerCase().includes(needle),
     );
-  }, [chatsState.chats, query]);
+  }, [chats, query]);
 
   return (
     <Sidebar>
@@ -52,7 +56,7 @@ export function AppSidebar() {
           className="w-full justify-start gap-2"
           onClick={() =>
             startNewChat(
-              "",
+              loadSelectedModelId() ?? "",
               systemMessageStoreState.currentSystemMessage,
             )
           }
@@ -60,7 +64,7 @@ export function AppSidebar() {
           <MessageSquarePlus className="size-4" />
           New Chat
         </Button>
-        {chatsState.hydrated && chatsState.chats.length > 0 ? (
+        {hydrated && chats.length > 0 ? (
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -72,7 +76,7 @@ export function AppSidebar() {
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupLabel>Chats</SidebarGroupLabel>
-          {!chatsState.hydrated ? (
+          {!hydrated ? (
             <p className="px-2 text-sm text-muted-foreground">Loading chats…</p>
           ) : filteredChats.length === 0 ? (
             <p className="px-2 text-sm text-muted-foreground">
@@ -89,7 +93,7 @@ export function AppSidebar() {
                 <Button
                   variant="ghost"
                   className={clsx("justify-start flex-1 truncate", {
-                    "bg-accent": chat.id === chatsState.currentChatId,
+                    "bg-accent": chat.id === currentChatId,
                   })}
                   onClick={() => selectChat(chat.id)}
                   title={chat.title}
