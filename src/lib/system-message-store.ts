@@ -31,7 +31,6 @@ const loadFromLocalStorage = () => {
   
   const saved = localStorage.getItem('systemMessages');
   if (saved) {
-    console.log('loaded system messages', JSON.parse(saved));
     systemMessageStore.setState(JSON.parse(saved));
   }
 };

@@ -18,17 +18,16 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useConfirm } from "@/components/ui/confirm"
-import { systemMessageStore, currentSystemMessage } from "@/lib/system-message-store"
+import { systemMessageStore } from "@/lib/system-message-store"
 import { useStore } from "@tanstack/react-store"
 import { Settings } from "lucide-react"
 
 export function SettingsModel() {
   const confirm = useConfirm()
   const systemMessageStoreState = useStore(systemMessageStore)
-  const systemMessage = useStore(currentSystemMessage)
   const [systemMessageState, setSystemMessageState] = useState({
     name: "",
-    systemMessage: systemMessage,
+    systemMessage: "",
   })
 
   function findSystemMessage(name: string) {
@@ -37,15 +36,19 @@ export function SettingsModel() {
     )
   }
   useEffect(() => {
-    if (systemMessage !== systemMessageState.systemMessage) {
-      setSystemMessageState({
-        name: systemMessage,
-        systemMessage: systemMessage,
-      })
-    }
-  }, [systemMessage])
+    const activeName = systemMessageStoreState.currentSystemMessage
+    const active = systemMessageStoreState.savedSystemMessages.find(
+      (message) => message.name === activeName,
+    )
+    setSystemMessageState({
+      name: activeName,
+      systemMessage: active?.systemMessage || "",
+    })
+  }, [
+    systemMessageStoreState.currentSystemMessage,
+    systemMessageStoreState.savedSystemMessages,
+  ])
 
-  console.log(systemMessageStoreState)
   return (
     <Dialog>
       <DialogTrigger
@@ -114,9 +117,14 @@ export function SettingsModel() {
               value={systemMessageState.name}
               onChange={(e) => {
                 const value = e.target.value
-                setSystemMessageState(() => ({
+                const existing = findSystemMessage(value)
+                setSystemMessageState((prev) => ({
                   name: value,
-                  systemMessage: findSystemMessage(value)?.systemMessage || "",
+                  // Keep the draft content while renaming; only swap content
+                  // when the typed name exactly matches another saved prompt.
+                  systemMessage: existing
+                    ? existing.systemMessage
+                    : prev.systemMessage,
                 }))
               }}
               placeholder="e.g. Helpful Assistant"
