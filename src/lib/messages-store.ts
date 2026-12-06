@@ -156,6 +156,26 @@ export function hydrateMessagesStore() {
   flushMessagesPersistence();
 }
 
+export type ChatSummary = Pick<StoredChat, "id" | "title">;
+
+let lastSummaries: ChatSummary[] = [];
+
+/** Stable id/title list: same reference until a chat is added, removed, reordered or renamed. */
+export function selectChatSummaries(state: MessagesStoreState): ChatSummary[] {
+  const { chats } = state;
+  if (
+    chats.length === lastSummaries.length &&
+    chats.every(
+      (chat, i) =>
+        chat.id === lastSummaries[i]!.id && chat.title === lastSummaries[i]!.title,
+    )
+  ) {
+    return lastSummaries;
+  }
+  lastSummaries = chats.map(({ id, title }) => ({ id, title }));
+  return lastSummaries;
+}
+
 export function getCurrentChat(
   state: MessagesStoreState = messagesStore.state,
 ): StoredChat | null {

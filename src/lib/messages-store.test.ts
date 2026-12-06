@@ -9,6 +9,7 @@ import {
   messagesStore,
   saveToLocalStorage,
   selectChat,
+  selectChatSummaries,
   startNewChat,
   STORAGE_KEY,
   updateChat,
@@ -73,6 +74,37 @@ describe("messages store helpers", () => {
     const next = startNewChat("model-b");
     expect(messagesStore.state.chats.map((chat) => chat.id)).toEqual([next.id]);
     expect(messagesStore.state.chats.find((chat) => chat.id === empty.id)).toBeUndefined();
+  });
+});
+
+describe("selectChatSummaries", () => {
+  it("keeps the same reference when only messages change", () => {
+    const chat = createEmptyChat({ id: "a", title: "One" });
+    const state = { chats: [chat], currentChatId: "a", hydrated: true };
+    const first = selectChatSummaries(state);
+    const streamed = {
+      ...state,
+      chats: [{ ...chat, messages: [{ id: "m", role: "user" as const, parts: [] }] }],
+    };
+    expect(selectChatSummaries(streamed)).toBe(first);
+  });
+
+  it("returns a new list when a chat is renamed or added", () => {
+    const chat = createEmptyChat({ id: "a", title: "One" });
+    const first = selectChatSummaries({ chats: [chat], currentChatId: "a", hydrated: true });
+    const renamed = selectChatSummaries({
+      chats: [{ ...chat, title: "Two" }],
+      currentChatId: "a",
+      hydrated: true,
+    });
+    expect(renamed).not.toBe(first);
+    expect(renamed).toEqual([{ id: "a", title: "Two" }]);
+    const added = selectChatSummaries({
+      chats: [createEmptyChat({ id: "b" }), { ...chat, title: "Two" }],
+      currentChatId: "a",
+      hydrated: true,
+    });
+    expect(added.map((c) => c.id)).toEqual(["b", "a"]);
   });
 });
 

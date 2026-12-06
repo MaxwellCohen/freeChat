@@ -18,7 +18,7 @@ export const Route = createFileRoute("/api/title")({
       POST: async ({ request }) => {
         return Sentry.startSpan({ name: "POST /api/title" }, async () => {
           try {
-            const req = await request.json();
+            const req = await request.json().catch(() => undefined);
             const parsed = parseTitleRequest(req);
             if (!parsed.ok) {
               return new Response(JSON.stringify({ error: parsed.error }), {

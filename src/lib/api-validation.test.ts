@@ -24,6 +24,8 @@ describe("parseChatRequest", () => {
     expect(parseChatRequest({ messages: [] }).ok).toBe(false);
     expect(parseChatRequest({ model: "x" }).ok).toBe(false);
     expect(parseChatRequest(null).ok).toBe(false);
+    // Malformed JSON bodies reach the parser as undefined.
+    expect(parseChatRequest(undefined)).toMatchObject({ ok: false, status: 400 });
     expect(parseChatRequest({ model: " ", messages: [] }).ok).toBe(false);
   });
 
@@ -53,6 +55,7 @@ describe("parseTitleRequest", () => {
   it("rejects missing fields", () => {
     expect(parseTitleRequest({ message: "hi" }).ok).toBe(false);
     expect(parseTitleRequest({ model: "x" }).ok).toBe(false);
+    expect(parseTitleRequest(undefined)).toMatchObject({ ok: false, status: 400 });
     expect(parseTitleRequest({ message: "  ", model: "x" }).ok).toBe(false);
   });
 });
