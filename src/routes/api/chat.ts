@@ -25,7 +25,7 @@ export const Route = createFileRoute("/api/chat")({
               data: Record<string, unknown>;
             } | undefined;
             const start = Date.now();
-            const req = await request.json();
+            const req = await request.json().catch(() => undefined);
             const parsed = parseChatRequest(req);
             if (!parsed.ok) {
               return new Response(JSON.stringify({ error: parsed.error }), {
